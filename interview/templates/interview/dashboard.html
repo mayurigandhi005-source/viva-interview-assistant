@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard - VIVA</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <div class="container mt-5">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Welcome, {{ user.first_name|default:user.username }}</h2>
+            <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm">Logout</a>
+        </div>
+        <p class="text-muted">Role: <strong>{{ profile.get_role_display }}</strong></p>
+
+        {% if profile.role == 'student' %}
+            <div class="alert alert-info">Student Panel: Upload your resume to start.</div>
+            <a href="{% url 'upload_resume' %}" class="btn btn-primary">Upload Resume</a>
+        {% elif profile.role == 'evaluator' %}
+            <div class="alert alert-warning">Evaluator Panel: Student answers and evaluation tools will appear here.</div>
+        {% else %}
+            <div class="alert alert-secondary">Admin Panel: Platform overview and user/interview management will appear here.</div>
+        {% endif %}
+    </div>
+</body>
+</html>
