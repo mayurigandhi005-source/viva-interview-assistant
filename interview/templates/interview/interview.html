@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Interview - VIVA</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<div class="container mt-5" style="max-width: 700px;">
+
+  <h3 class="mb-3">VIVA Interview</h3>
+
+  <!-- Questions saved in the database (hidden, read by JavaScript) -->
+  <ul id="qlist" hidden>
+    {% for q in questions %}
+      <li data-id="{{ q.id }}">{{ q.question_text }}</li>
+    {% endfor %}
+  </ul>
+
+  <div id="startBox" class="card p-4 text-center">
+    <p>Allow the microphone when Chrome asks. Click Start and the interviewer will speak.</p>
+    <button id="startBtn" class="btn btn-success btn-lg">Start Interview</button>
+  </div>
+
+  <div id="interviewBox" class="card p-4" style="display:none;">
+    <h6 id="counter" class="text-muted"></h6>
+    <h5 id="questionText" class="mb-3"></h5>
+
+    <button id="micBtn" class="btn btn-danger mb-3">🎤 Start Speaking</button>
+
+    <div class="border rounded p-3 bg-white mb-3" style="min-height:80px;">
+      <small class="text-muted">Your answer:</small>
+      <div id="answerText"></div>
+    </div>
+
+    <button id="nextBtn" class="btn btn-primary">Next Question</button>
+  </div>
+
+  <div id="doneBox" class="card p-4 text-center" style="display:none;">
+    <h5>Interview finished. Well done!</h5>
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary mt-2">Back to Dashboard</a>
+  </div>
+
+</div>
+
+<script>
+  // Get the questions from the hidden list
+  const items = Array.from(document.querySelectorAll('#qlist li'));
+  let index = 0;
+  let listening = false;
+  let finalText = '';
+
+  const startBox = document.getElementById('startBox');
+  const interviewBox = document.getElementById('interviewBox');
+  const doneBox = document.getElementById('doneBox');
+  const counter = document.getElementById('counter');
+  const questionText = document.getElementById('questionText');
+  const answerText = document.getElementById('answerText');
+  const micBtn = document.getElementById('micBtn');
+
+  // Speech recognition (speech to text) - works in Chrome
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  if (SR) {
+    recognition = new SR();
+    recognition.lang = 'en-IN';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    recognition.onresult = function (event) {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          finalText += event.results[i][0].transcript + ' ';
+        } else {
+          interim += event.results[i][0].transcript;
+        }
+      }
+      answerText.textContent = finalText + interim;
+    };
+
+    recognition.onend = function () {
+      listening = false;
+      micBtn.textContent = '🎤 Start Speaking';
+    };
+  }
+
+  // Text to speech: the interviewer reads the question aloud
+  function speak(text) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-IN';
+    window.speechSynthesis.speak(u);
+  }
+
+  function showQuestion() {
+    if (index >= items.length) {
+      interviewBox.style.display = 'none';
+      doneBox.style.display = 'block';
+      return;
+    }
+    finalText = '';
+    answerText.textContent = '';
+    counter.textContent = 'Question ' + (index + 1) + ' of ' + items.length;
+    questionText.textContent = items[index].textContent;
+    speak(items[index].textContent);
+  }
+
+  document.getElementById('startBtn').onclick = function () {
+    startBox.style.display = 'none';
+    interviewBox.style.display = 'block';
+    showQuestion();
+  };
+
+  micBtn.onclick = function () {
+    if (!recognition) {
+      alert('Speech recognition works only in Google Chrome.');
+      return;
+    }
+    if (!listening) {
+      window.speechSynthesis.cancel();
+      finalText = '';
+      recognition.start();
+      listening = true;
+      micBtn.textContent = '⏹ Stop';
+    } else {
+      recognition.stop();
+    }
+  };
+
+  document.getElementById('nextBtn').onclick = function () {
+    if (listening) { recognition.stop(); }
+    index++;
+    showQuestion();
+  };
+</script>
+</body>
+</html>
