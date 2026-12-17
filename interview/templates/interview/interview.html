@@ -7,131 +7,180 @@
 <body class="bg-light">
 <div class="container mt-5" style="max-width: 700px;">
 
-  <h3 class="mb-3">VIVA Interview</h3>
+  <h3>VIVA Interview</h3>
 
-  <!-- Questions saved in the database (hidden, read by JavaScript) -->
-  <ul id="qlist" hidden>
+  <!-- DATA FROM DJANGO (hidden). The JavaScript below reads these. -->
+  <input type="hidden" id="token" value="{{ csrf_token }}">
+  <input type="hidden" id="saveUrl" value="{% url 'save_answer' %}">
+  <ul id="questionList" style="display:none;">
     {% for q in questions %}
       <li data-id="{{ q.id }}">{{ q.question_text }}</li>
     {% endfor %}
   </ul>
 
-  <div id="startBox" class="card p-4 text-center">
-    <p>Allow the microphone when Chrome asks. Click Start and the interviewer will speak.</p>
-    <button id="startBtn" class="btn btn-success btn-lg">Start Interview</button>
+  <!-- BEFORE the interview -->
+  <button id="startBtn" class="btn btn-success" onclick="startInterview()">Start Interview</button>
+
+  <!-- DURING the interview -->
+  <div id="interviewBox" style="display:none;">
+    <p>
+      <span id="level" class="badge bg-info text-dark"></span>
+      Time left: <b id="timer">60</b> sec
+    </p>
+    <h5 id="question"></h5>
+
+    <button id="micBtn" class="btn btn-danger" onclick="useMic()">Speak Answer</button>
+    <button class="btn btn-primary" onclick="nextQuestion()">Next Question</button>
+
+    <p class="mt-3"><b>Your answer:</b></p>
+    <div id="answer" class="border p-3 bg-white"></div>
   </div>
 
-  <div id="interviewBox" class="card p-4" style="display:none;">
-    <h6 id="counter" class="text-muted"></h6>
-    <h5 id="questionText" class="mb-3"></h5>
-
-    <button id="micBtn" class="btn btn-danger mb-3">🎤 Start Speaking</button>
-
-    <div class="border rounded p-3 bg-white mb-3" style="min-height:80px;">
-      <small class="text-muted">Your answer:</small>
-      <div id="answerText"></div>
-    </div>
-
-    <button id="nextBtn" class="btn btn-primary">Next Question</button>
-  </div>
-
-  <div id="doneBox" class="card p-4 text-center" style="display:none;">
+  <!-- AFTER the interview -->
+  <div id="finishBox" style="display:none;">
     <h5>Interview finished. Well done!</h5>
-    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary mt-2">Back to Dashboard</a>
+    <a href="/dashboard/" class="btn btn-outline-secondary">Back to Dashboard</a>
   </div>
-
-</div>
 
 <script>
-  // Get the questions from the hidden list
-  const items = Array.from(document.querySelectorAll('#qlist li'));
-  let index = 0;
-  let listening = false;
-  let finalText = '';
-
-  const startBox = document.getElementById('startBox');
-  const interviewBox = document.getElementById('interviewBox');
-  const doneBox = document.getElementById('doneBox');
-  const counter = document.getElementById('counter');
-  const questionText = document.getElementById('questionText');
-  const answerText = document.getElementById('answerText');
-  const micBtn = document.getElementById('micBtn');
-
-  // Speech recognition (speech to text) - works in Chrome
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null;
-  if (SR) {
-    recognition = new SR();
-    recognition.lang = 'en-IN';
-    recognition.continuous = true;
-    recognition.interimResults = true;
-
-    recognition.onresult = function (event) {
-      let interim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) {
-          finalText += event.results[i][0].transcript + ' ';
-        } else {
-          interim += event.results[i][0].transcript;
-        }
-      }
-      answerText.textContent = finalText + interim;
-    };
-
-    recognition.onend = function () {
-      listening = false;
-      micBtn.textContent = '🎤 Start Speaking';
-    };
+  // 1. THE DATA
+  // Read the questions from the hidden list above
+  var questions = [];
+  var items = document.querySelectorAll('#questionList li');
+  for (var i = 0; i < items.length; i++) {
+    questions.push({
+      id: items[i].getAttribute('data-id'),
+      text: items[i].textContent.trim()
+    });
   }
 
-  // Text to speech: the interviewer reads the question aloud
-  function speak(text) {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-IN';
-    window.speechSynthesis.speak(u);
+  // Level shown for each question
+  var levels = ['Easy', 'Easy', 'Easy', 'Easy', 'Easy', 'Easy', 'HR'];
+
+  var timeLimit = 60;        // seconds for each question
+  var number = 0;            // which question we are on (0 = first)
+  var secondsLeft = 60;      // countdown
+  var clock = null;          // the countdown clock
+  var mic = null;            // the microphone
+  var micOn = false;         // is the mic on?
+
+  // 2.Start
+  function startInterview() {
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('interviewBox').style.display = 'block';
+    showQuestion();
   }
 
+  //3. SHOw A QUESTION
   function showQuestion() {
-    if (index >= items.length) {
-      interviewBox.style.display = 'none';
-      doneBox.style.display = 'block';
+    // No more questions? Finish.
+    if (number >= questions.length) {
+      finishInterview();
       return;
     }
-    finalText = '';
-    answerText.textContent = '';
-    counter.textContent = 'Question ' + (index + 1) + ' of ' + items.length;
-    questionText.textContent = items[index].textContent;
-    speak(items[index].textContent);
+    document.getElementById('level').innerText = levels[number];
+    document.getElementById('question').innerText = (number + 1) + '. ' + questions[number].text;
+    document.getElementById('answer').innerText = '';
+
+    // The interviewer reads the question aloud
+    var voice = new SpeechSynthesisUtterance(questions[number].text);
+    voice.lang = 'en-IN';
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(voice);
+
+    startTimer();
   }
 
-  document.getElementById('startBtn').onclick = function () {
-    startBox.style.display = 'none';
-    interviewBox.style.display = 'block';
-    showQuestion();
-  };
+  //4. THE TIMER
+  function startTimer() {
+    clearInterval(clock);
+    secondsLeft = timeLimit;
+    document.getElementById('timer').innerText = secondsLeft;
 
-  micBtn.onclick = function () {
-    if (!recognition) {
-      alert('Speech recognition works only in Google Chrome.');
+    // Every 1 second, reduce the time by 1
+    clock = setInterval(function () {
+      secondsLeft = secondsLeft - 1;
+      document.getElementById('timer').innerText = secondsLeft;
+      if (secondsLeft <= 0) {
+        nextQuestion();   // time over, go to the next question
+      }
+    }, 1000);
+  }
+
+  // 5. THE MICROPHONE 
+  function useMic() {
+    var Listener = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Listener) {
+      alert('Please use Google Chrome');
       return;
     }
-    if (!listening) {
-      window.speechSynthesis.cancel();
-      finalText = '';
-      recognition.start();
-      listening = true;
-      micBtn.textContent = '⏹ Stop';
-    } else {
-      recognition.stop();
+    // If the mic is on, turn it off
+    if (micOn) {
+      mic.stop();
+      return;
     }
-  };
+    window.speechSynthesis.cancel();
+    mic = new Listener();
+    mic.lang = 'en-IN';
+    mic.continuous = true;
 
-  document.getElementById('nextBtn').onclick = function () {
-    if (listening) { recognition.stop(); }
-    index++;
+    // Show the spoken words on the screen
+    mic.onresult = function (event) {
+      var words = '';
+      for (var i = 0; i < event.results.length; i++) {
+        words = words + event.results[i][0].transcript + ' ';
+      }
+      document.getElementById('answer').innerText = words;
+    };
+    // When the mic stops, reset the button
+    mic.onend = function () {
+      micOn = false;
+      document.getElementById('micBtn').innerText = 'Speak Answer';
+    };
+
+    mic.start();
+    micOn = true;
+    document.getElementById('micBtn').innerText = 'Stop';
+  }
+
+  // 6. SAVE THE ANSWER
+  function saveAnswer() {
+    var words = document.getElementById('answer').innerText;
+    if (words.trim() == '') {
+      words = '(no answer)';
+    }
+    // Send it to Django (views.py -> save_answer)
+    fetch(document.getElementById('saveUrl').value, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.getElementById('token').value
+      },
+      body: JSON.stringify({
+        question_id: questions[number].id,
+        answer: words,
+        seconds: timeLimit - secondsLeft
+      })
+    });
+  }
+
+  //7. NEXT QUESTION
+  function nextQuestion() {
+    if (micOn) {
+      mic.stop();
+    }
+    saveAnswer();
+    number = number + 1;
     showQuestion();
-  };
+  }
+
+  //8. THE END
+  function finishInterview() {
+    clearInterval(clock);
+    window.speechSynthesis.cancel();
+    document.getElementById('interviewBox').style.display = 'none';
+    document.getElementById('finishBox').style.display = 'block';
+  }
 </script>
 </body>
 </html>
