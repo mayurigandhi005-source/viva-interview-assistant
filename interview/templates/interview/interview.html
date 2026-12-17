@@ -39,6 +39,7 @@
   <!-- AFTER the interview -->
   <div id="finishBox" style="display:none;">
     <h5>Interview finished. Well done!</h5>
+    <a href="{% url 'result' interview.id %}" class="btn btn-success">View My Result</a>
     <a href="/dashboard/" class="btn btn-outline-secondary">Back to Dashboard</a>
   </div>
 
