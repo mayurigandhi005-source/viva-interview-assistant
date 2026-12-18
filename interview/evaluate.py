@@ -47,7 +47,8 @@ def evaluate_answers(pairs):
                 print('VIVA: evaluation failed with', model, '-', str(error)[:120])
                 time.sleep(2)
 
-    # Everything failed: give zero marks
+    # Everything failed: give zero marks 
+    
     empty = {'correctness': 0, 'technical': 0, 'communication': 0,
              'grammar': 0, 'clarity': 0, 'feedback': 'Could not evaluate this answer.'}
     return [empty for item in pairs]
